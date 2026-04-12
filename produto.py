@@ -11,11 +11,5 @@ class Produto:
         return {'nome': self.nome,
                 'preco': self.preco,
                 'setor': self.setor}
-    
-
-def from_dict_to_produto(produto_dict):
-    try:
-        return Produto(produto_dict['nome'],produto_dict['preco'],Setor(produto_dict['setor']))
-    except KeyError as e:
-        print(e)
-        return None
+    def to_tuple(self):
+        return (self.nome,self.preco,self.setor)

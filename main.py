@@ -1,29 +1,49 @@
-from produto import Produto, from_dict_to_produto
 from setor import Setor
-import sistema as s
-
+import popular_banco as db
+def computar_compra(nome,preco,quantidade):
+    valor = preco * quantidade
+    db.increment_valor_total(valor)
+    print(f'x{quantidade} {nome} adicionados ao seu carrinho no valor de R$ {valor:.2f}\n'
+    f'O valor total está em R$ {db.select_valor_total()}')
+def func_adicionar():
+    while True:
+        try:
+            id_produto = int(input("Digite o id do produto para adicionar ao carrinho: "))
+            nome, preco = db.select_produto(id_produto)
+            if nome and preco:
+                quantidade = int(input(f"Digite quanto(s) {nome} que você deseja: "))
+                if db.existe_produto_carrinho(nome):
+                    db.update_produto_carrinho_quantidade(quantidade, nome)
+                    computar_compra(nome,preco,quantidade)
+                    break
+                else:
+                    db.insert_produto_carrinho((nome,preco,quantidade))
+                    computar_compra(nome,preco,quantidade)
+                    break
+            else:
+                print(f"Produto com {id_produto} não encontrado")
+                continue
+        except (ValueError, IndexError) as e:
+            print(f"Entrada invalida: {e}")
 def menu():
     while True:
         print('-'*20 + ' Programa mercado CLI ' + '-'*20)
         escolha = int(input("Escolha uma opção para seguir:\n" \
         "1 - Adicionar produto no carrinho\n" \
-        "2 - Remover produto do carrinho\n" \
-        "3 - Sair\n" \
-        "4 - Listar carrinho\n>>"))
+        "2 - Sair\n" \
+        "3 - Menu carrinho\n>>"))
         match escolha:
             case 1:
                 menu_adicionar()
             case 2:
-                menu_remover()
-            case 3:
+                db.fechar_conexao()
                 break
-            case 4:
+            case 3:
                 menu_listar_carrinho()
             case _:
                 print("Oção invalida, tente novamente\n")
                 continue
 def menu_adicionar():
-    global valor_total
     while True:
         print('-'*20 + ' Menu Adicionar Produto Carrinho ' + '-'*20)
         escolha = int(input("Escolha uma opção para seguir:\n" \
@@ -32,83 +52,90 @@ def menu_adicionar():
         "3 - Sair\n>>"))
         match escolha:
             case 1:
-                flag = True
-                for i, produto in enumerate(lista_produtos):
-                    print(f'Codigo: {i} - Nome: {produto['nome']}')
-                codigo = int(input("Digite o codigo do produto para escolher: "))
-                produto_escolhido = lista_produtos[codigo]
-                quantidade = int(input("Digite a quantidade que você deseja: "))
-                for prod in s.meu_carrinho:
-                    if prod['nome'] in produto_escolhido['nome']:
-                        prod['quantidade'] += quantidade
-                        flag = False
-                if flag:
-                    s.adicionar_produto_carrinho(produto_escolhido, quantidade)
-                valor = produto_escolhido['preco'] * quantidade
-                valor_total += valor
-                print(f' x{quantidade} {produto_escolhido['nome']} adicionados ao seu carrinho no valor de R$ {valor:.2f}\n'
-                      f'O valor total está em R$ {valor_total:.2f}')
-                print(s.meu_carrinho)
+                db.listar_produtos()
+                func_adicionar()
+                
             case 2:
                 filtro = input("Escolha um filtro para aplicar aos produtos:\n" \
                 "(nome, preco ou setor)\n>>")
                 match filtro:
                     case 'nome':
-                        filtrados = s.filtrar_nome(lista_produtos)
-                        for i, filtrado in enumerate(filtrados):
-                            prod = from_dict_to_produto(filtrado)
-                            print(f'{i} - {prod}')
+                        db.listar_produtos_ordem_alfabetica()
                     case 'preco':
-                        minimo = float(input("Digite o minimo que o produto deve custar: "))
-                        maximo = float(input("Digite o maximo que o produto deve custar: "))
-                        reverse = bool(input("Exibir:\n" \
-                        "Menor para maior - Pressione o botao Enter.\n" \
-                        "Maior para menor - Digite qualquer coisa.\n>>"))
-                        filtrados = s.filtrar_preco(lista_produtos, minimo, maximo, reverse)
-                        for i, filtrado in enumerate(filtrados):
-                            prod = from_dict_to_produto(filtrado)
-                            print(f'{i} - {prod}')
+                        try:
+                            minimo = float(input("Digite o minimo que o produto deve custar: "))
+                            maximo = float(input("Digite o maximo que o produto deve custar: "))
+                            ordem = input("Exibir:\n" \
+                            "Menor para maior - Digite ASC.\n" \
+                            "Maior para menor - Digite DESC\n>>")
+                            db.listar_produtos_filtro_preco(minimo,maximo,ordem)
+                        except ValueError as e:
+                            print(f"Entrada invalida: {e}")
                     case 'setor':
                         for e in Setor:
                             print(f'Setor: {e.value}')
                         setor = input("Digite o nome do setor que deseja filtrar os produtos: ")
                         if Setor(setor):
-                            filtrados = s.filtrar_setor(lista_produtos, setor)
-                            for i, filtrado in enumerate(filtrados):
-                                prod = from_dict_to_produto(filtrado)
-                                print(f'{i} - {prod}')
+                            db.listar_produtos_filtro_setor(setor)
                         else:
                             print("Nome de setor invalido, tente novamente.")
+                func_adicionar()
             case 3:
                 break
+            case _:
+                print("Oção invalida, tente novamente\n")
+                continue
 def menu_remover():
     print('-'*20 + ' Menu Remover Produto Carrinho ' + '-'*20)
-    flag = True
-    nome_prod = input("Digite o nome do produto que você quer remover do carrinho:\n>>")
-    for i,p in enumerate(s.meu_carrinho):
-        if str(p['nome']).lower() == nome_prod.lower():
-            s.meu_carrinho.pop(i)
-            print(f'{nome_prod} foi removido do carrinho.')
-            flag = False
-    if flag:
-        print(f'O produto com nome {nome_prod} não foi encontrado no carrinho.')
+    id_prod = input("Digite o id do produto que você quer remover do carrinho:\n>>")
+    preco, quantidade = db.select_produto_carrinho(id_prod)
+    db.decrement_valor_total(preco*quantidade)
+    db.delete_produto_carrinho(id_prod)
+
+    print("Produto removido com sucesso...")
+    
 def menu_listar_carrinho():
-    print('-'*20 + ' Menu Listar Produtos Carrinho ' + '-'*20)
-    if s.meu_carrinho:
-        for p in s.meu_carrinho:
-            prod_real = f'| Nome: {p['nome']}, Preço: {p['preco']}, Quantidade: {p['quantidade']} |'
-            print(prod_real)
-        print(f'Valor total a pagar: R$ {valor_total:.2f}')
-    else:
-        print('Seu carrinho está vazio.')
+    valor = db.select_valor_total()
+    print('-'*20 + ' Menu Carrinho ' + '-'*20)
+    db.listar_produtos_carrinho()
+    print(f"Valor total: R$ {valor:.2f}")
+    escolha = int(input("1 - Finalizar compras\n" \
+    "2 - Limpar carrinho\n" \
+    "3 - Sair\n" \
+    "4 - Remover produto por id\n>>"))
+    while True:
+        match escolha:
+            case 1:
+                if valor == 0:
+                    menu_listar_carrinho()
+                    break
+                while True:
+                    opcao = input("Pagar agora? (s/n)\n>>")
+                    match opcao.lower():
+                        case 's':
+                            print(f"Você finalizou a compra no total de R$ {valor:.2f}")
+                            db.limpar_carrinho()
+                            db.reset_valor_total()
+                            valor = 0
+                            break
+                        case 'n':
+                            break
+                        case _:
+                            print("Opcao invalida.")
+                            continue
+            case 2:
+                db.limpar_carrinho()
+                db.reset_valor_total()
+                print("Carrinho limpo com sucesso...")
+                break
+            case 3:
+                break
+            case 4:
+                menu_remover()
+                break
+            case _:
+                print("Oção invalida, tente novamente\n")
+                continue
 
-
-
-meu_produto1 = Produto("Chocolate",10.3,Setor.DOCES)
-meu_produto2 = Produto("Papel higienico",2.19,Setor.HIGIENE)
-meu_produto3 = Produto("Picanha do Lula",99.9,Setor.ACOUGUE_PEIXARIA)
-meu_produto4 = Produto("Abobora do Lula",19.9,Setor.HORTIFRUTI)
-
-lista_produtos = [meu_produto1.to_dict(),meu_produto2.to_dict(),meu_produto3.to_dict(),meu_produto4.to_dict()]
-valor_total = 0
+db.init_tabelas()
 menu()
